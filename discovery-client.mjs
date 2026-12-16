@@ -16,10 +16,10 @@ export async function verifyConnection(envelope, spki) {
   if(p.format!=='billy-discovery/1' || typeof p.server_id!=='string' || !/^[a-zA-Z0-9-]{16,64}$/.test(p.server_id) ||
     !Number.isFinite(p.issued_at) || !Number.isFinite(p.expires_at) || typeof p.online!=='boolean' || p.issued_at>now+300 || p.expires_at<now || p.expires_at<p.issued_at || p.expires_at-p.issued_at>48*3600 ||
     !Array.isArray(p.lan_urls) || p.lan_urls.length>8 || !p.lan_urls.every(isLocalUrl) ||
-    (p.public_url!=='' && !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(p.public_url))) throw new Error('Настройка подключения устарела или повреждена');
+    (p.public_url!=='' && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|(?:app\.)?lhr\.life|localhost\.run)$/.test(p.public_url))) throw new Error('Настройка подключения устарела или повреждена');
   return p;
 }
-export async function fetchConnection(settings) {
+export async function fetchConnection(settings, backup=false) {
   const u=new URL(settings.config_url); u.searchParams.set('refresh',String(Date.now()));
   if(u.protocol!=='https:' || u.username || u.password || !['raw.githubusercontent.com','gist.githubusercontent.com'].includes(u.hostname)) throw new Error('Неизвестный источник настройки');
   const sources=[];
@@ -39,7 +39,14 @@ export async function fetchConnection(settings) {
     try{
       const r=await fetch(source,{credentials:'omit',cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'},signal:AbortSignal.timeout(8000)});
       if(!r.ok) throw new Error('Не удалось получить актуальный адрес');
-      return await verifyConnection(await r.json(),settings.public_key_spki);
+      const payload=await verifyConnection(await r.json(),settings.public_key_spki);
+      if(!backup && !payload.online && settings.config_url.endsWith('/connection.json')){
+        try{
+          const alternate=await fetchConnection({...settings,config_url:settings.config_url.replace(/connection\.json$/,'fallback.json')},true);
+          if(alternate.online && alternate.server_id===payload.server_id)return alternate;
+        }catch{}
+      }
+      return payload;
     }catch(e){failure=e;}
   }
   throw failure;
