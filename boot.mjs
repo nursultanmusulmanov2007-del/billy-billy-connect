@@ -1,4 +1,4 @@
-import {fetchConnection,resolveConnection} from './discovery-client.mjs?v=20261113-recovery';
+import {fetchConnection,resolveConnection} from './discovery-client.mjs?v=20261216-backup';
 const status=document.getElementById('status'), retry=document.getElementById('retry'), local=document.getElementById('local');
 let settings;
 async function connect(){
