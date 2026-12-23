@@ -57,11 +57,21 @@ export async function probeConnection(url,serverId,timeout=2200) {
     const v=await r.json(); return r.ok && v.ok===true && v.name==='Billy Billy' && v.server_id===serverId;
   } catch { return false; }
 }
-export async function resolveConnection(payload, status=()=>{}) {
+export async function resolveConnection(payload, status=()=>{}, settings=null) {
   status('Подключение к серверу…');
   const locals=await Promise.all(payload.lan_urls.map(async u=>(await probeConnection(u,payload.server_id))?u:null));
   const local=locals.find(Boolean);
   if(local) return {url:local,local:true};
   if(payload.online && payload.public_url && await probeConnection(payload.public_url,payload.server_id,7000)) return {url:payload.public_url,local:false};
+  // The signed directory may still say online during a tunnel failure. Check
+  // the independently signed backup before showing an outage to the family.
+  if(settings?.config_url.endsWith('/connection.json')){
+    status('Проверяем резервное подключение…');
+    try{
+      const alternate=await fetchConnection({...settings,config_url:settings.config_url.replace(/connection\.json$/,'fallback.json')},true);
+      if(alternate.server_id===payload.server_id && alternate.online && alternate.public_url &&
+        await probeConnection(alternate.public_url,payload.server_id,7000)) return {url:alternate.public_url,local:false};
+    }catch{}
+  }
   throw new Error('Сервер временно недоступен. Проверьте интернет и попробуйте позже.');
 }
