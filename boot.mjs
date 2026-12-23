@@ -1,4 +1,4 @@
-import {fetchConnection,resolveConnection} from './discovery-client.mjs?v=20261216-backup';
+import {fetchConnection,resolveConnection} from './discovery-client.mjs?v=20261223-backup-recovery';
 const status=document.getElementById('status'), retry=document.getElementById('retry'), local=document.getElementById('local');
 let settings;
 async function connect(){
@@ -11,7 +11,7 @@ async function connect(){
     // Keep the explicit LAN link for diagnostics without redirecting iOS to HTTP.
     const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||
       (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-    const result=await resolveConnection(apple?{...payload,lan_urls:[]}:payload,text=>status.textContent=text);
+    const result=await resolveConnection(apple?{...payload,lan_urls:[]}:payload,text=>status.textContent=text,settings);
     const old=sessionStorage.getItem('billy-last-server');
     status.textContent=old&&old!==result.url?'Адрес сервера изменился. Подключаемся…':'Сервер доступен. Открываем обучение…';
     sessionStorage.setItem('billy-last-server',result.url);
