@@ -19,6 +19,15 @@ export async function verifyConnection(envelope, spki) {
     (p.public_url!=='' && !/^https:\/\/[a-z0-9-]+\.(?:trycloudflare\.com|(?:app\.)?lhr\.life|localhost\.run)$/.test(p.public_url))) throw new Error('Настройка подключения устарела или повреждена');
   return p;
 }
+const cacheKey=settings=>'billy-signed-connection:'+settings.config_url;
+export async function cachedConnection(settings, storage=globalThis.localStorage) {
+  let envelope;
+  try{envelope=JSON.parse(storage?.getItem(cacheKey(settings))||'null');}catch{}
+  return verifyConnection(envelope,settings.public_key_spki);
+}
+function cacheConnection(settings,envelope){
+  try{globalThis.localStorage?.setItem(cacheKey(settings),JSON.stringify(envelope));}catch{}
+}
 export async function fetchConnection(settings, backup=false) {
   const u=new URL(settings.config_url); u.searchParams.set('refresh',String(Date.now()));
   if(u.protocol!=='https:' || u.username || u.password || !['raw.githubusercontent.com','gist.githubusercontent.com'].includes(u.hostname)) throw new Error('Неизвестный источник настройки');
@@ -39,7 +48,9 @@ export async function fetchConnection(settings, backup=false) {
     try{
       const r=await fetch(source,{credentials:'omit',cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'},signal:AbortSignal.timeout(8000)});
       if(!r.ok) throw new Error('Не удалось получить актуальный адрес');
-      const payload=await verifyConnection(await r.json(),settings.public_key_spki);
+      const envelope=await r.json();
+      const payload=await verifyConnection(envelope,settings.public_key_spki);
+      cacheConnection(settings,envelope);
       if(!backup && !payload.online && settings.config_url.endsWith('/connection.json')){
         try{
           const alternate=await fetchConnection({...settings,config_url:settings.config_url.replace(/connection\.json$/,'fallback.json')},true);
@@ -49,6 +60,9 @@ export async function fetchConnection(settings, backup=false) {
       return payload;
     }catch(e){failure=e;}
   }
+  // Only signed public metadata is cached. Expiry and server identity checks
+  // remain unchanged; account data and authentication never enter this cache.
+  try{return await cachedConnection(settings);}catch{}
   throw failure;
 }
 export async function probeConnection(url,serverId,timeout=2200) {
