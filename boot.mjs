@@ -1,7 +1,9 @@
-import {fetchConnection,resolveConnection} from './discovery-client.mjs?v=20261223-backup-recovery';
+import {fetchConnection,resolveConnection} from './discovery-client.mjs?v=20261223-automatic';
 const status=document.getElementById('status'), retry=document.getElementById('retry'), local=document.getElementById('local');
-let settings;
+let settings,timer;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 async function connect(){
+  clearTimeout(timer);
   retry.disabled=true; local.hidden=true; status.textContent='Подключение к серверу…';
   try{
     settings ||= await (await fetch('./site-config.json',{cache:'no-store'})).json();
@@ -16,6 +18,8 @@ async function connect(){
     status.textContent=old&&old!==result.url?'Адрес сервера изменился. Подключаемся…':'Сервер доступен. Открываем обучение…';
     sessionStorage.setItem('billy-last-server',result.url);
     location.replace(result.url+'/');
-  }catch(e){status.textContent=e.message||'Не удалось подключиться. Попробуйте ещё раз.';retry.disabled=false;}
+  }catch(e){status.textContent=(e.message||'Не удалось подключиться.')+' Проверим подключение автоматически.';retry.disabled=false;timer=setTimeout(connect,15000);}
 }
+window.addEventListener('online',()=>{if(!retry.disabled)connect();});
+window.addEventListener('pagehide',()=>clearTimeout(timer));
 retry.addEventListener('click',connect);connect();
